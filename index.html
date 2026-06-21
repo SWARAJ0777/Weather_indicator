@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Isobar — Weather Intelligence</title>
+<meta name="description" content="A premium real-time weather dashboard with forecasts, air quality, UV index and smart insights.">
+<meta name="theme-color" content="#3b7cf0">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js" defer></script>
+</head>
+<body class="theme-light wx-clear-day">
+
+<div id="toast-host"></div>
+
+<!-- ============================= TOP BAR ============================= -->
+<header class="topbar">
+  <div class="logo">
+    <span class="logo-mark">
+      <svg width="18" height="18" viewBox="0 0 30 30" fill="none">
+        <circle cx="15" cy="15" r="10" stroke="#fff" stroke-width="1.6" opacity="0.7"/>
+        <path d="M15 2 V7 M15 23 V28 M2 15 H7 M23 15 H28" stroke="#fff" stroke-width="1.6" opacity="0.7"/>
+        <circle cx="15" cy="15" r="4.5" fill="#fff"/>
+      </svg>
+    </span>
+    <span class="logo-text">Isobar</span>
+  </div>
+
+  <div class="search-wrap" id="searchWrap">
+    <span class="search-icon">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    </span>
+    <input id="searchInput" class="search-input" type="text" placeholder="Search a city or place..." autocomplete="off" aria-label="Search city">
+    <button id="searchClear" class="search-clear" title="Clear search" aria-label="Clear search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <div id="suggestions" class="suggestions glass" style="display:none;"></div>
+  </div>
+
+  <div class="topbar-actions">
+    <div class="unit-toggle" id="unitToggle">
+      <button data-unit="metric" class="active">°C</button>
+      <button data-unit="imperial">°F</button>
+      <span class="slider"></span>
+    </div>
+    <button class="icon-btn" id="geoBtn" title="Use my location" aria-label="Use my location">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    </button>
+    <button class="icon-btn" id="themeBtn" title="Toggle dark/light mode" aria-label="Toggle theme">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div id="bannerHost"></div>
+
+  <!-- ============================= HERO ============================= -->
+  <section class="hero">
+    <div class="hero-card glass">
+      <canvas id="skyCanvas"></canvas>
+      <div class="hero-scrim"></div>
+      <div id="heroSkeleton" class="hero-skeleton">
+        <div class="skel" style="width:40%; height:18px;"></div>
+        <div class="skel" style="width:60%; height:80px;"></div>
+        <div class="skel" style="width:30%; height:16px;"></div>
+      </div>
+      <div id="heroContent" style="display:none;">
+        <div class="hero-top">
+          <div class="hero-location">
+            <h1 id="cityName">—</h1>
+            <div class="meta">
+              <span id="localTime">—</span>
+              <span id="coordText">—</span>
+              <span id="cacheTag" style="display:none;">📦 cached</span>
+            </div>
+          </div>
+          <button id="favStar" class="hero-favstar" title="Save to favorites" aria-label="Toggle favorite">★</button>
+        </div>
+        <div class="hero-main">
+          <div class="temp-block">
+            <div class="temp-num"><span id="tempNow">--</span><span class="temp-unit" id="tempUnitLabel">°C</span></div>
+            <div class="temp-desc">
+              <div class="cond" id="condText">—</div>
+              <div class="feels">Feels like <span id="feelsLike">--</span>° · H:<span id="hiTemp">--</span>° L:<span id="loTemp">--</span>°</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="alertHost"></div>
+  </section>
+
+  <!-- ============================= QUICK STATS ============================= -->
+  <div class="section-title"><span class="eyebrow">Right now</span> Current Conditions</div>
+  <div class="stat-grid stagger" id="statGrid"></div>
+
+  <!-- ============================= HOURLY ============================= -->
+  <div class="section-title"><span class="eyebrow">Next 48 hours</span> Hourly Forecast</div>
+  <div class="glass hourly-shell">
+    <div class="hourly-scroll" id="hourlyScroll"></div>
+  </div>
+
+  <!-- ============================= DAILY ============================= -->
+  <div class="section-title"><span class="eyebrow">Outlook</span> Daily Forecast</div>
+  <div class="tabs">
+    <button class="tab-btn active" data-days="7">7 days</button>
+    <button class="tab-btn" data-days="14">14 days</button>
+    <button class="tab-btn" data-days="16">16 days</button>
+  </div>
+  <div class="glass daily-shell" id="dailyList"></div>
+
+  <!-- ============================= ANALYTICS ============================= -->
+  <div class="section-title"><span class="eyebrow">Analytics</span> Weather Dashboard</div>
+  <div class="chart-grid">
+    <div class="chart-card glass">
+      <h3>Temperature Trend (48h) <span>actual vs feels-like</span></h3>
+      <div class="chart-canvas-wrap"><canvas id="tempChart"></canvas></div>
+    </div>
+    <div class="chart-card glass">
+      <h3>Precipitation Probability <span>next 48h</span></h3>
+      <div class="chart-canvas-wrap"><canvas id="precipChart"></canvas></div>
+    </div>
+    <div class="chart-card glass">
+      <h3>Wind Speed <span>next 24h</span></h3>
+      <div class="chart-canvas-wrap"><canvas id="windChart"></canvas></div>
+    </div>
+    <div class="chart-card glass">
+      <h3>Air Quality Trend <span>US AQI, next 24h</span></h3>
+      <div class="chart-canvas-wrap"><canvas id="aqiChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ============================= SMART INSIGHTS ============================= -->
+  <div class="section-title"><span class="eyebrow">Generated from current data</span> Smart Insights</div>
+  <div class="insight-grid stagger" id="insightGrid"></div>
+
+  <!-- ============================= FAVORITES / RECENTS ============================= -->
+  <div class="section-title"><span class="eyebrow">Quick access</span> Favorites</div>
+  <div class="glass" style="padding:18px;"><div class="chip-row" id="favChips"></div></div>
+
+  <div class="section-title"><span class="eyebrow">History</span> Recently Searched</div>
+  <div class="glass" style="padding:18px;"><div class="chip-row" id="recentChips"></div></div>
+
+  <div class="toolbar">
+    <button class="btn btn-primary" id="reportBtn">⬇ Download Report (PDF)</button>
+    <button class="btn" id="refreshBtn">↻ Refresh data</button>
+    <button class="btn" id="installBtn" style="display:none;">⬇ Install app</button>
+  </div>
+
+  <footer class="footer">
+    Weather data &amp; geocoding via <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a>. Installable as a PWA with offline caching for recently viewed locations. Advisories shown are derived locally from forecast thresholds, not an official alerts feed.
+  </footer>
+</main>
+
+<script src="app.js" defer></script>
+</body>
+</html>
