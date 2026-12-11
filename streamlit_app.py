@@ -332,8 +332,27 @@ def inject_css(mood_key):
             backdrop-filter: blur(20px);
             border-right: 1px solid {glass_border};
         }}
+        header[data-testid="stHeader"] {{ background: transparent; }}
+        #MainMenu, footer {{ visibility: hidden; }}
         h1, h2, h3, .iso-display {{ font-family: 'Space Grotesk', sans-serif; }}
         .iso-mono {{ font-family: 'JetBrains Mono', monospace; }}
+
+        /* Glassmorphism for st.container(border=True) used in charts */
+        div[data-testid="stVerticalBlockBorderWrapper"] {{
+            background: {glass_bg};
+            backdrop-filter: blur(22px) saturate(160%);
+            -webkit-backdrop-filter: blur(22px) saturate(160%);
+            border: 1px solid {glass_border} !important;
+            border-radius: 20px !important;
+            box-shadow: 0 10px 40px rgba(35,78,168,0.12), 0 2px 8px rgba(35,78,168,0.06);
+            padding: 18px 20px !important;
+            margin-bottom: 14px;
+            transition: transform .2s ease, box-shadow .2s ease;
+        }}
+        div[data-testid="stVerticalBlockBorderWrapper"]:hover {{
+            transform: translateY(-2px);
+            box-shadow: 0 18px 54px rgba(35,78,168,0.18);
+        }}
 
         .glass-card {{
             background: {glass_bg};
@@ -350,32 +369,51 @@ def inject_css(mood_key):
         .glass-card:hover {{ transform: translateY(-3px); box-shadow: 0 18px 54px rgba(35,78,168,0.18); }}
 
         .hero-card {{
-            background: linear-gradient(135deg, rgba(59,124,240,0.16), rgba(108,99,255,0.10));
+            background: linear-gradient(135deg, rgba(59,124,240,0.18), rgba(108,99,255,0.12));
             backdrop-filter: blur(26px) saturate(160%);
+            -webkit-backdrop-filter: blur(26px) saturate(160%);
             border: 1px solid {glass_border};
             border-radius: 28px;
+            box-shadow: 0 16px 48px rgba(35,78,168,0.14);
             padding: 32px 36px;
             margin-bottom: 18px;
             color: {text_primary};
+        }}
+        .hero-badge {{
+            display:inline-flex; align-items:center; gap:6px;
+            padding:5px 12px; border-radius:999px;
+            background:{glass_bg_strong}; border:1px solid {glass_border};
+            font-family:'JetBrains Mono',monospace; font-size:0.74rem; color:{text_secondary};
         }}
         .hero-temp {{ font-size: 5.2rem; font-weight: 700; line-height: 0.9; font-family:'Space Grotesk',sans-serif; letter-spacing:-0.02em; }}
         .hero-unit {{ font-size: 1.8rem; opacity:0.7; font-weight:600; }}
         .hero-cond {{ font-size: 1.25rem; font-weight: 700; margin-top: 6px; }}
         .hero-sub {{ color: {text_secondary}; font-family:'JetBrains Mono',monospace; font-size: 0.88rem; margin-top: 4px; }}
         .hero-loc {{ font-size: 1.7rem; font-weight: 700; font-family:'Space Grotesk',sans-serif; }}
-        .hero-meta {{ color:{text_secondary}; font-family:'JetBrains Mono',monospace; font-size:0.84rem; }}
+        .hero-meta {{ color:{text_secondary}; font-family:'JetBrains Mono',monospace; font-size:0.84rem; margin-top:4px; }}
 
         .stat-label {{ font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.07em; color: {text_tertiary}; font-weight: 700; }}
         .stat-value {{ font-size: 1.55rem; font-weight: 700; font-family:'Space Grotesk',sans-serif; margin-top:2px; color: {text_primary}; }}
-        .stat-sub {{ font-size: 0.76rem; color: {text_secondary}; font-family:'JetBrains Mono',monospace; }}
+        .stat-sub {{ font-size: 0.76rem; color: {text_secondary}; font-family:'JetBrains Mono',monospace; margin-top:2px; }}
+        .stat-bar {{ height: 5px; border-radius: 5px; background: rgba(120,150,200,0.18); overflow: hidden; margin-top: 10px; }}
+        .stat-bar i {{ display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #3b7cf0, #6c63ff); }}
+
+        .pollutant-strip {{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; padding-top:10px; border-top:1px solid {glass_border}; }}
+        .pollutant-pill {{
+            font-family:'JetBrains Mono',monospace; font-size:0.72rem; color:{text_secondary};
+            background:{glass_bg_strong}; border:1px solid {glass_border}; border-radius:999px; padding:4px 10px;
+        }}
+        .pollutant-pill b {{ color:{text_primary}; }}
 
         .hour-card {{
             display:inline-flex; flex-direction:column; align-items:center; gap:6px;
-            background: {glass_bg}; border: 1px solid {glass_border}; border-radius: 14px;
-            padding: 14px 10px; min-width: 78px; margin-right: 10px; color:{text_primary};
+            background: {glass_bg}; border: 1px solid {glass_border}; border-radius: 16px;
+            padding: 14px 10px; min-width: 80px; margin-right: 10px; color:{text_primary};
+            transition: transform .16s ease;
         }}
-        .hour-card.now {{ background: linear-gradient(135deg, #3b7cf0, #6c63ff); color:#fff; }}
-        .scroll-row {{ display:flex; overflow-x:auto; padding-bottom:10px; }}
+        .hour-card:hover {{ transform: translateY(-2px); }}
+        .hour-card.now {{ background: linear-gradient(135deg, #3b7cf0, #6c63ff); color:#fff; border-color:transparent; box-shadow: 0 8px 20px rgba(59,124,240,0.3); }}
+        .scroll-row {{ display:flex; overflow-x:auto; padding: 4px 2px 12px; scrollbar-width: thin; }}
 
         .chip {{
             display:inline-flex; align-items:center; gap:6px; background:{glass_bg_strong};
@@ -511,27 +549,27 @@ def render_hero():
     now_local = local_now(tz)
 
     loc_label = html.escape(f"{place['name']}{', ' + place['country'] if place.get('country') else ''}")
+    day_badge = "☀️ Daytime" if cur.get("is_day", 1) == 1 else "🌙 Nighttime"
 
-    st.markdown(
-        f"""
-        <div class="hero-card">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px;">
-                <div>
-                    <div class="hero-loc">{loc_label}</div>
-                    <div class="hero-meta">{now_local.strftime('%a, %I:%M %p')} &nbsp;·&nbsp; {place['lat']:.2f}°, {place['lon']:.2f}°</div>
-                </div>
-            </div>
-            <div style="display:flex; align-items:flex-end; gap:18px; margin-top:18px; flex-wrap:wrap;">
-                <div class="hero-temp">{fmt_temp(cur['temperature_2m'], unit)}<span class="hero-unit">{unit_symbol(unit)}</span></div>
-                <div>
-                    <div class="hero-cond">{w['icon']} {w['label']}</div>
-                    <div class="hero-sub">Feels like {fmt_temp(cur['apparent_temperature'], unit)}° · H:{fmt_temp(daily['temperature_2m_max'][0], unit)}° L:{fmt_temp(daily['temperature_2m_min'][0], unit)}°</div>
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+    hero_html = (
+        f'<div class="hero-card">'
+        f'<div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:14px;">'
+        f'<div>'
+        f'<div class="hero-loc">{loc_label}</div>'
+        f'<div class="hero-meta">{now_local.strftime("%a, %I:%M %p")} &nbsp;·&nbsp; {place["lat"]:.2f}°, {place["lon"]:.2f}°</div>'
+        f'</div>'
+        f'<span class="hero-badge">{day_badge}</span>'
+        f'</div>'
+        f'<div style="display:flex; align-items:flex-end; gap:18px; margin-top:18px; flex-wrap:wrap;">'
+        f'<div class="hero-temp">{fmt_temp(cur["temperature_2m"], unit)}<span class="hero-unit">{unit_symbol(unit)}</span></div>'
+        f'<div>'
+        f'<div class="hero-cond">{w["icon"]} {w["label"]}</div>'
+        f'<div class="hero-sub">Feels like {fmt_temp(cur["apparent_temperature"], unit)}° · H:{fmt_temp(daily["temperature_2m_max"][0], unit)}° L:{fmt_temp(daily["temperature_2m_min"][0], unit)}°</div>'
+        f'</div>'
+        f'</div>'
+        f'</div>'
     )
+    st.markdown(hero_html, unsafe_allow_html=True)
 
     render_alerts(weather, aqi, unit)
 
@@ -586,28 +624,29 @@ def render_stats():
 
     dur_mins = max(int((sunset - sunrise).total_seconds() // 60), 0)
     daylight_sub = f"{dur_mins // 60}h {dur_mins % 60}m daylight"
+    now_local = local_now(weather.get("timezone"))
+    daylight_pct = max(0.0, min(100.0, ((now_local - sunrise).total_seconds() / 60 / dur_mins) * 100)) if dur_mins > 0 else 0.0
+    uv_val = daily["uv_index_max"][0] or 0
 
     items = [
-        ("💧 Humidity", f"{cur['relative_humidity_2m']}%", ""),
-        ("🍃 Wind", fmt_wind(cur["wind_speed_10m"], unit), f"{deg_to_compass(cur['wind_direction_10m'])} · gusts {fmt_wind(cur.get('wind_gusts_10m', 0), unit)}"),
-        ("⏲️ Pressure", f"{round(cur['pressure_msl'])}", "hPa"),
-        ("👁️ Visibility", vis_val, vis_unit),
-        ("🔆 UV Index", f"{(daily['uv_index_max'][0] or 0):.1f}", ""),
-        ("🏭 Air Quality", f"{aqi_val if aqi_val is not None else '—'}", aqi_label),
-        ("☁️ Cloud cover", f"{cur['cloud_cover']}%", ""),
-        ("🌅 Sunrise", sunrise.strftime("%I:%M %p"), daylight_sub),
-        ("🌇 Sunset", sunset.strftime("%I:%M %p"), ""),
+        ("💧 Humidity", f"{cur['relative_humidity_2m']}%", "", cur["relative_humidity_2m"]),
+        ("🍃 Wind", fmt_wind(cur["wind_speed_10m"], unit), f"{deg_to_compass(cur['wind_direction_10m'])} · gusts {fmt_wind(cur.get('wind_gusts_10m', 0), unit)}", None),
+        ("⏲️ Pressure", f"{round(cur['pressure_msl'])}", "hPa", None),
+        ("👁️ Visibility", vis_val, vis_unit, None),
+        ("🔆 UV Index", f"{uv_val:.1f}", "", min(uv_val / 11 * 100, 100)),
+        ("🏭 Air Quality", f"{aqi_val if aqi_val is not None else '—'}", aqi_label, min(aqi_val / 300 * 100, 100) if aqi_val is not None else 0),
+        ("☁️ Cloud cover", f"{cur['cloud_cover']}%", "", cur["cloud_cover"]),
+        ("🌅 Sunrise", sunrise.strftime("%I:%M %p"), daylight_sub, daylight_pct),
+        ("🌇 Sunset", sunset.strftime("%I:%M %p"), "", None),
     ]
 
     cols = st.columns(3)
-    for i, (label, value, sub) in enumerate(items):
+    for i, (label, value, sub, bar) in enumerate(items):
         with cols[i % 3]:
+            sub_html = f'<div class="stat-sub">{html.escape(sub)}</div>' if sub else ""
+            bar_html = f'<div class="stat-bar"><i style="width:{bar:.0f}%"></i></div>' if bar is not None else ""
             st.markdown(
-                f"""<div class="glass-card">
-                    <div class="stat-label">{label}</div>
-                    <div class="stat-value">{value}</div>
-                    {f'<div class="stat-sub">{sub}</div>' if sub else ''}
-                </div>""",
+                f'<div class="glass-card"><div class="stat-label">{label}</div><div class="stat-value">{value}</div>{sub_html}{bar_html}</div>',
                 unsafe_allow_html=True,
             )
 
@@ -631,12 +670,12 @@ def render_hourly():
         w = wcode(h["weather_code"][i])
         cls = "hour-card now" if is_now else "hour-card"
         cards.append(
-            f"""<div class="{cls}">
-                <div class="iso-mono" style="font-size:0.74rem;">{label}</div>
-                <div style="font-size:1.5rem;">{w['icon']}</div>
-                <div style="font-weight:700;">{fmt_temp(h['temperature_2m'][i], unit)}°</div>
-                <div class="iso-mono" style="font-size:0.68rem; opacity:0.85;">{h['precipitation_probability'][i] or 0}%</div>
-            </div>"""
+            f'<div class="{cls}">'
+            f'<div class="iso-mono" style="font-size:0.74rem;">{label}</div>'
+            f'<div style="font-size:1.5rem;">{w["icon"]}</div>'
+            f'<div style="font-weight:700;">{fmt_temp(h["temperature_2m"][i], unit)}°</div>'
+            f'<div class="iso-mono" style="font-size:0.68rem; opacity:0.85;">{h["precipitation_probability"][i] or 0}%</div>'
+            f'</div>'
         )
     st.markdown(f'<div class="scroll-row">{"".join(cards)}</div>', unsafe_allow_html=True)
 
@@ -702,62 +741,58 @@ def render_charts():
 
     col1, col2 = st.columns(2)
     with col1:
-        st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-        st.markdown("**Temperature Trend (48h)** · actual vs feels-like")
-        temps = [fmt_temp(h["temperature_2m"][i], unit) for i in idxs48]
-        feels = [fmt_temp(h["apparent_temperature"][i], unit) for i in idxs48]
-        labels = [fmt_hour_label(times[i]) for i in idxs48]
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(x=labels, y=temps, name="Temp", fill="tozeroy", line=dict(color=accent, width=2.5)))
-        fig.add_trace(go.Scatter(x=labels, y=feels, name="Feels like", line=dict(color="#ff5d7a", width=1.6, dash="dash")))
-        st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("**Temperature Trend (48h)** · actual vs feels-like")
+            temps = [fmt_temp(h["temperature_2m"][i], unit) for i in idxs48]
+            feels = [fmt_temp(h["apparent_temperature"][i], unit) for i in idxs48]
+            labels = [fmt_hour_label(times[i]) for i in idxs48]
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=labels, y=temps, name="Temp", fill="tozeroy", line=dict(color=accent, width=2.5)))
+            fig.add_trace(go.Scatter(x=labels, y=feels, name="Feels like", line=dict(color="#ff5d7a", width=1.6, dash="dash")))
+            st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
 
     with col2:
-        st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-        st.markdown("**Precipitation Probability** · next 48h")
-        pop = [h["precipitation_probability"][i] or 0 for i in idxs48]
-        labels = [fmt_hour_label(times[i]) for i in idxs48]
-        fig = go.Figure(go.Bar(x=labels, y=pop, marker_color=accent))
-        st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("**Precipitation Probability** · next 48h")
+            pop = [h["precipitation_probability"][i] or 0 for i in idxs48]
+            labels = [fmt_hour_label(times[i]) for i in idxs48]
+            fig = go.Figure(go.Bar(x=labels, y=pop, marker_color=accent))
+            st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
 
     col3, col4 = st.columns(2)
     with col3:
-        st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-        st.markdown("**Wind Speed** · next 24h")
-        wind = [float(fmt_wind(h["wind_speed_10m"][i], unit).split()[0]) for i in idxs24]
-        labels = [fmt_hour_label(times[i]) for i in idxs24]
-        fig = go.Figure(go.Scatter(x=labels, y=wind, fill="tozeroy", line=dict(color="#33c08a", width=2.2)))
-        st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
-        st.markdown('</div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("**Wind Speed** · next 24h")
+            wind = [float(fmt_wind(h["wind_speed_10m"][i], unit).split()[0]) for i in idxs24]
+            labels = [fmt_hour_label(times[i]) for i in idxs24]
+            fig = go.Figure(go.Scatter(x=labels, y=wind, fill="tozeroy", line=dict(color="#33c08a", width=2.2)))
+            st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
 
     with col4:
-        st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-        st.markdown("**Air Quality Trend** · US AQI, next 24h")
-        if aqi and aqi.get("hourly"):
-            ah = aqi["hourly"]
-            atimes = [datetime.fromisoformat(t) for t in ah["time"]]
-            astart = next((i for i, t in enumerate(atimes) if t >= now), 0)
-            aidxs = list(range(astart, min(astart + 24, len(atimes))))
-            labels = [fmt_hour_label(atimes[i]) for i in aidxs]
-            vals = [ah["us_aqi"][i] for i in aidxs]
-            fig = go.Figure(go.Scatter(x=labels, y=vals, fill="tozeroy", line=dict(color="#ffb454", width=2.2)))
-            st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
-            ac = aqi.get("current", {})
-            pollutants = [
-                f"PM2.5: {ac['pm2_5']:.1f}" if ac.get("pm2_5") is not None else None,
-                f"PM10: {ac['pm10']:.1f}" if ac.get("pm10") is not None else None,
-                f"O₃: {ac['ozone']:.1f}" if ac.get("ozone") is not None else None,
-                f"NO₂: {ac['nitrogen_dioxide']:.1f}" if ac.get("nitrogen_dioxide") is not None else None,
-                f"CO: {ac['carbon_monoxide']:.1f}" if ac.get("carbon_monoxide") is not None else None,
-            ]
-            items_p = [p for p in pollutants if p]
-            if items_p:
-                st.caption("Pollutants (µg/m³) · " + " · ".join(items_p))
-        else:
-            st.caption("Air quality data unavailable for this location.")
-        st.markdown('</div>', unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("**Air Quality Trend** · US AQI, next 24h")
+            if aqi and aqi.get("hourly"):
+                ah = aqi["hourly"]
+                atimes = [datetime.fromisoformat(t) for t in ah["time"]]
+                astart = next((i for i, t in enumerate(atimes) if t >= now), 0)
+                aidxs = list(range(astart, min(astart + 24, len(atimes))))
+                labels = [fmt_hour_label(atimes[i]) for i in aidxs]
+                vals = [ah["us_aqi"][i] for i in aidxs]
+                fig = go.Figure(go.Scatter(x=labels, y=vals, fill="tozeroy", line=dict(color="#ffb454", width=2.2)))
+                st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
+                ac = aqi.get("current", {})
+                pollutants = [
+                    ("PM2.5", ac.get("pm2_5")),
+                    ("PM10", ac.get("pm10")),
+                    ("O₃", ac.get("ozone")),
+                    ("NO₂", ac.get("nitrogen_dioxide")),
+                    ("CO", ac.get("carbon_monoxide")),
+                ]
+                pills = [f'<span class="pollutant-pill">{k} <b>{v:.1f}</b> µg/m³</span>' for k, v in pollutants if v is not None]
+                if pills:
+                    st.markdown(f'<div class="pollutant-strip">{"".join(pills)}</div>', unsafe_allow_html=True)
+            else:
+                st.caption("Air quality data unavailable for this location.")
 
 
 # ============================================================================
@@ -854,10 +889,7 @@ def render_insights():
     for i, (ic, title, body) in enumerate(insights):
         with cols[i % 2]:
             st.markdown(
-                f"""<div class="insight-card">
-                    <div class="insight-ic">{ic}</div>
-                    <div><div class="insight-title">{title}</div><div class="insight-body">{body}</div></div>
-                </div>""",
+                f'<div class="insight-card"><div class="insight-ic">{ic}</div><div><div class="insight-title">{title}</div><div class="insight-body">{html.escape(body)}</div></div></div>',
                 unsafe_allow_html=True,
             )
 
@@ -876,11 +908,7 @@ def render_favorites_compare():
                 cur = wdata["current"]
                 wc = wcode(cur["weather_code"])
                 st.markdown(
-                    f"""<div class="glass-card">
-                        <div class="stat-label">{html.escape(fav['name'])}</div>
-                        <div class="stat-value">{wc['icon']} {fmt_temp(cur['temperature_2m'], unit)}°</div>
-                        <div class="stat-sub">{wc['label']} · {fmt_wind(cur['wind_speed_10m'], unit)}</div>
-                    </div>""",
+                    f'<div class="glass-card"><div class="stat-label">{html.escape(fav["name"])}</div><div class="stat-value">{wc["icon"]} {fmt_temp(cur["temperature_2m"], unit)}°</div><div class="stat-sub">{wc["label"]} · {fmt_wind(cur["wind_speed_10m"], unit)}</div></div>',
                     unsafe_allow_html=True,
                 )
             except Exception:
