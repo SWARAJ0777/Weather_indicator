@@ -1,6 +1,7 @@
 /* Isobar service worker — app-shell cache + network-first API caching for offline support. */
-const SHELL_CACHE = 'isobar-shell-v1';
-const DATA_CACHE = 'isobar-data-v1';
+const SHELL_CACHE = 'isobar-shell-v2';
+const DATA_CACHE = 'isobar-data-v2';
+const MAX_DATA_ENTRIES = 30;
 const SHELL_FILES = [
   './index.html',
   './style.css',
@@ -8,7 +9,16 @@ const SHELL_FILES = [
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
+  'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js',
 ];
+
+async function trimCache(cacheName, maxItems) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length > maxItems) {
+    await Promise.all(keys.slice(0, keys.length - maxItems).map((k) => cache.delete(k)));
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -43,7 +53,7 @@ self.addEventListener('fetch', (event) => {
       fetch(req)
         .then((res) => {
           const copy = res.clone();
-          caches.open(DATA_CACHE).then((cache) => cache.put(req, copy));
+          caches.open(DATA_CACHE).then((cache) => cache.put(req, copy).then(() => trimCache(DATA_CACHE, MAX_DATA_ENTRIES)));
           return res;
         })
         .catch(() => caches.match(req))

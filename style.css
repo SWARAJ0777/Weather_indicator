@@ -457,8 +457,40 @@ body.theme-dark .hero-scrim{ background:linear-gradient(180deg, rgba(5,10,20,0.0
 .stagger > *:nth-child(7){ animation-delay:240ms; } .stagger > *:nth-child(8){ animation-delay:280ms; }
 .stagger > *:nth-child(9){ animation-delay:320ms; }
 
+/* ==========================================================================
+   POLLUTANTS, RADAR MAP & FAVORITES COMPARISON
+   ========================================================================== */
+.pollutant-strip{
+  display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:12px;
+  border-top:1px solid var(--glass-border);
+}
+.pollutant-pill{
+  font-family:var(--font-mono); font-size:0.72rem; color:var(--text-secondary);
+  background:var(--glass-bg-strong); border:1px solid var(--glass-border);
+  border-radius:var(--radius-pill); padding:4px 10px;
+}
+.pollutant-pill b{ color:var(--text-primary); }
+
+.radar-card{ padding:14px; overflow:hidden; }
+.radar-map{ height:340px; width:100%; border-radius:var(--radius-md); overflow:hidden; z-index:1; }
+.radar-meta{ margin-top:10px; font-size:0.76rem; color:var(--text-tertiary); font-family:var(--font-mono); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+
+.fav-compare{
+  margin-top:14px; padding-top:14px; border-top:1px solid var(--glass-border);
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px;
+}
+.fav-compare-card{
+  padding:12px 14px; border-radius:var(--radius-md); background:var(--glass-bg-strong);
+  border:1px solid var(--glass-border); display:flex; flex-direction:column; gap:4px; cursor:pointer;
+  transition:transform var(--dur-fast) var(--ease-spring);
+}
+.fav-compare-card:hover{ transform:translateY(-2px); }
+.fav-compare-card .fc-name{ font-weight:700; font-size:0.86rem; font-family:var(--font-display); }
+.fav-compare-card .fc-temp{ font-size:1.3rem; font-weight:700; font-family:var(--font-display); }
+.fav-compare-card .fc-meta{ font-size:0.74rem; color:var(--text-secondary); font-family:var(--font-mono); }
+
 @media print{
-  .topbar,.toolbar,.tabs,.hourly-shell,.icon-btn,.search-wrap,.banner{ display:none !important; }
+  .topbar,.toolbar,.tabs,.hourly-shell,.icon-btn,.search-wrap,.banner,.radar-card{ display:none !important; }
   body{ background:#fff !important; color:#000 !important; }
   .glass{ background:#fff !important; border:1px solid #ccc !important; box-shadow:none !important; color:#000 !important; }
 }

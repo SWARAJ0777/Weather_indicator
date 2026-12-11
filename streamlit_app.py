@@ -7,10 +7,11 @@ Deploy:         push this file + requirements.txt to a repo and deploy on
                 Streamlit Community Cloud (https://share.streamlit.io)
 """
 
-import math
-from datetime import datetime, timedelta
+import html
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
-import pandas as pd
 import plotly.graph_objects as go
 import requests
 import streamlit as st
@@ -110,17 +111,56 @@ def fmt_wind(kmh, unit):
     return f"{round(v)} {'mph' if unit == 'imperial' else 'km/h'}"
 
 
+def fmt_precip(mm, unit):
+    if unit == "imperial":
+        return f"{(mm or 0) * 0.0393701:.2f} in"
+    return f"{(mm or 0):.1f} mm"
+
+
+def fmt_hour_label(dt: datetime) -> str:
+    return dt.strftime("%I %p").lstrip("0")
+
+
+def local_now(tz: str | None) -> datetime:
+    """Return naive datetime in the location's local timezone for comparing against Open-Meteo local ISO strings."""
+    try:
+        return datetime.now(ZoneInfo(tz or "UTC")).replace(tzinfo=None)
+    except Exception:
+        return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 def unit_symbol(unit):
     return "°F" if unit == "imperial" else "°C"
 
 
+@st.cache_resource
+def get_http_session() -> requests.Session:
+    return requests.Session()
+
+
 # ============================================================================
-# SESSION STATE
+# SESSION STATE + QUERY PARAMS PERSISTENCE
 # ============================================================================
+def _initial_place():
+    qp = st.query_params
+    try:
+        if "lat" in qp and "lon" in qp and "name" in qp:
+            return {
+                "name": str(qp["name"]),
+                "region": str(qp.get("region", "")),
+                "country": str(qp.get("country", "")),
+                "lat": float(qp["lat"]),
+                "lon": float(qp["lon"]),
+            }
+    except Exception:
+        pass
+    return DEFAULT_PLACE
+
+
 defaults = {
-    "place": DEFAULT_PLACE,
-    "unit": "metric",
-    "theme": "light",
+    "place": _initial_place(),
+    "unit": st.query_params.get("unit", "metric") if st.query_params.get("unit") in ("metric", "imperial") else "metric",
+    "theme": st.query_params.get("theme", "light") if st.query_params.get("theme") in ("light", "dark") else "light",
     "favorites": [],
     "recents": [],
     "daily_days": 7,
@@ -163,7 +203,7 @@ def geocode_search(query: str):
     if not query or len(query) < 2:
         return []
     try:
-        r = requests.get(GEOCODE_URL, params={"name": query, "count": 7, "language": "en", "format": "json"}, timeout=8)
+        r = get_http_session().get(GEOCODE_URL, params={"name": query, "count": 7, "language": "en", "format": "json"}, timeout=8)
         return r.json().get("results", [])
     except Exception:
         return []
@@ -177,9 +217,9 @@ def fetch_weather(lat: float, lon: float):
         "hourly": "temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,uv_index,visibility,relative_humidity_2m",
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant",
         "timezone": "auto",
-        "forecast_days": 16,
+        "forecast_days": 14,
     }
-    r = requests.get(FORECAST_URL, params=params, timeout=10)
+    r = get_http_session().get(FORECAST_URL, params=params, timeout=10)
     r.raise_for_status()
     return r.json()
 
@@ -193,19 +233,19 @@ def fetch_aqi(lat: float, lon: float):
         "timezone": "auto",
     }
     try:
-        r = requests.get(AQI_URL, params=params, timeout=10)
+        r = get_http_session().get(AQI_URL, params=params, timeout=10)
         return r.json() if r.ok else None
     except Exception:
         return None
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def fetch_yesterday(lat: float, lon: float, tz: str):
+def fetch_yesterday(lat: float, lon: float, tz: str = "auto"):
     try:
-        ds = (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%d")
+        ds = (local_now(tz if tz != "auto" else "UTC") - timedelta(days=1)).strftime("%Y-%m-%d")
         params = {"latitude": lat, "longitude": lon, "start_date": ds, "end_date": ds,
                   "daily": "temperature_2m_max,temperature_2m_min", "timezone": tz or "auto"}
-        r = requests.get(ARCHIVE_URL, params=params, timeout=10)
+        r = get_http_session().get(ARCHIVE_URL, params=params, timeout=10)
         return r.json().get("daily") if r.ok else None
     except Exception:
         return None
@@ -214,7 +254,7 @@ def fetch_yesterday(lat: float, lon: float, tz: str):
 @st.cache_data(ttl=1800, show_spinner=False)
 def ip_location():
     try:
-        r = requests.get(IP_GEO_URL, timeout=6)
+        r = get_http_session().get(IP_GEO_URL, timeout=6)
         j = r.json()
         return {"name": j.get("city", "Your location"), "region": j.get("region", ""),
                 "country": j.get("country_name", ""), "lat": float(j["latitude"]), "lon": float(j["longitude"])}
@@ -222,18 +262,36 @@ def ip_location():
         return None
 
 
+def sync_query_params():
+    place = st.session_state.place
+    st.query_params.update({
+        "name": place["name"],
+        "country": place.get("country", ""),
+        "lat": f"{place['lat']:.4f}",
+        "lon": f"{place['lon']:.4f}",
+        "unit": st.session_state.unit,
+        "theme": st.session_state.theme,
+    })
+
+
 def load_location(place):
     try:
-        weather = fetch_weather(place["lat"], place["lon"])
-        aqi = fetch_aqi(place["lat"], place["lon"])
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f_weather = pool.submit(fetch_weather, place["lat"], place["lon"])
+            f_aqi = pool.submit(fetch_aqi, place["lat"], place["lon"])
+            f_yest = pool.submit(fetch_yesterday, place["lat"], place["lon"])
+            weather = f_weather.result()
+            aqi = f_aqi.result()
+            yesterday = f_yest.result()
     except Exception:
         st.error("Could not load weather data. Please check your connection and try again.")
         return
     st.session_state.place = place
     st.session_state.weather = weather
     st.session_state.aqi = aqi
-    st.session_state.yesterday = fetch_yesterday(place["lat"], place["lon"], weather.get("timezone"))
+    st.session_state.yesterday = yesterday
     add_recent(place)
+    sync_query_params()
 
 
 # ============================================================================
@@ -395,11 +453,16 @@ def sidebar():
         st.markdown("&nbsp;", unsafe_allow_html=True)
         unit_choice = st.radio("Units", ["°C / km/h", "°F / mph"], horizontal=True,
                                 index=0 if st.session_state.unit == "metric" else 1, label_visibility="visible")
-        st.session_state.unit = "metric" if unit_choice.startswith("°C") else "imperial"
+        new_unit = "metric" if unit_choice.startswith("°C") else "imperial"
 
         theme_choice = st.radio("Theme", ["Light", "Dark"], horizontal=True,
                                  index=0 if st.session_state.theme == "light" else 1)
-        st.session_state.theme = theme_choice.lower()
+        new_theme = theme_choice.lower()
+        if new_unit != st.session_state.unit or new_theme != st.session_state.theme:
+            st.session_state.unit = new_unit
+            st.session_state.theme = new_theme
+            sync_query_params()
+            st.rerun()
 
         st.markdown("---")
         place = st.session_state.place
@@ -445,14 +508,9 @@ def render_hero():
     w = wcode(cur["weather_code"])
 
     tz = weather.get("timezone", "UTC")
-    now_local = datetime.utcnow()
-    try:
-        import zoneinfo
-        now_local = datetime.now(zoneinfo.ZoneInfo(tz))
-    except Exception:
-        pass
+    now_local = local_now(tz)
 
-    loc_label = f"{place['name']}{', ' + place['country'] if place.get('country') else ''}"
+    loc_label = html.escape(f"{place['name']}{', ' + place['country'] if place.get('country') else ''}")
 
     st.markdown(
         f"""
@@ -475,10 +533,10 @@ def render_hero():
         unsafe_allow_html=True,
     )
 
-    render_alerts(weather, aqi)
+    render_alerts(weather, aqi, unit)
 
 
-def render_alerts(weather, aqi):
+def render_alerts(weather, aqi, unit):
     cur = weather["current"]
     h = weather["hourly"]
     daily = weather["daily"]
@@ -486,7 +544,7 @@ def render_alerts(weather, aqi):
     if any(p >= 70 for p in h["precipitation_probability"][:6]):
         alerts.append("Heavy rain likely in the next few hours — carry an umbrella.")
     if cur.get("wind_gusts_10m", 0) >= 50:
-        alerts.append(f"Strong wind gusts up to {round(cur['wind_gusts_10m'])} km/h expected.")
+        alerts.append(f"Strong wind gusts up to {fmt_wind(cur['wind_gusts_10m'], unit)} expected.")
     if wcode(cur["weather_code"])["cat"] == "storm":
         alerts.append("Thunderstorm activity detected in current conditions.")
     max_uv = daily["uv_index_max"][0] or 0
@@ -519,17 +577,25 @@ def render_stats():
                  "Moderate" if aqi_val <= 100 else
                  "Unhealthy (SG)" if aqi_val <= 150 else
                  "Unhealthy" if aqi_val <= 200 else "Hazardous")
-    vis_km = f"{cur['visibility']/1000:.1f}" if cur.get("visibility") else "--"
+    vis_unit = "mi" if unit == "imperial" else "km"
+    if cur.get("visibility") is not None:
+        km = cur["visibility"] / 1000
+        vis_val = f"{(km * 0.621371 if unit == 'imperial' else km):.1f}"
+    else:
+        vis_val = "--"
+
+    dur_mins = max(int((sunset - sunrise).total_seconds() // 60), 0)
+    daylight_sub = f"{dur_mins // 60}h {dur_mins % 60}m daylight"
 
     items = [
         ("💧 Humidity", f"{cur['relative_humidity_2m']}%", ""),
         ("🍃 Wind", fmt_wind(cur["wind_speed_10m"], unit), f"{deg_to_compass(cur['wind_direction_10m'])} · gusts {fmt_wind(cur.get('wind_gusts_10m', 0), unit)}"),
         ("⏲️ Pressure", f"{round(cur['pressure_msl'])}", "hPa"),
-        ("👁️ Visibility", vis_km, "km"),
+        ("👁️ Visibility", vis_val, vis_unit),
         ("🔆 UV Index", f"{(daily['uv_index_max'][0] or 0):.1f}", ""),
         ("🏭 Air Quality", f"{aqi_val if aqi_val is not None else '—'}", aqi_label),
         ("☁️ Cloud cover", f"{cur['cloud_cover']}%", ""),
-        ("🌅 Sunrise", sunrise.strftime("%I:%M %p"), ""),
+        ("🌅 Sunrise", sunrise.strftime("%I:%M %p"), daylight_sub),
         ("🌇 Sunset", sunset.strftime("%I:%M %p"), ""),
     ]
 
@@ -554,14 +620,14 @@ def render_hourly():
     unit = st.session_state.unit
     h = weather["hourly"]
     times = [datetime.fromisoformat(t) for t in h["time"]]
-    now = datetime.utcnow()
+    now = local_now(weather.get("timezone"))
     start_idx = next((i for i, t in enumerate(times) if t >= now), 0)
     idxs = list(range(start_idx, min(start_idx + 48, len(times))))
 
     cards = []
     for n, i in enumerate(idxs):
         is_now = n == 0
-        label = "Now" if is_now else times[i].strftime("%-I %p") if hasattr(times[i], "strftime") else str(times[i].hour)
+        label = "Now" if is_now else fmt_hour_label(times[i])
         w = wcode(h["weather_code"][i])
         cls = "hour-card now" if is_now else "hour-card"
         cards.append(
@@ -583,8 +649,8 @@ def render_daily():
     unit = st.session_state.unit
     d = weather["daily"]
 
-    tabs = st.tabs(["7 days", "14 days", "16 days"])
-    day_counts = [7, 14, 16]
+    tabs = st.tabs(["7 days", "14 days"])
+    day_counts = [7, 14]
     for tab, n_days in zip(tabs, day_counts):
         with tab:
             n = min(n_days, len(d["time"]))
@@ -597,7 +663,7 @@ def render_daily():
                 with st.expander(header):
                     c1, c2, c3, c4 = st.columns(4)
                     c1.metric("UV Index", f"{(d['uv_index_max'][i] or 0):.1f}")
-                    c2.metric("Precipitation", f"{(d['precipitation_sum'][i] or 0):.1f} mm")
+                    c2.metric("Precipitation", fmt_precip(d["precipitation_sum"][i], unit))
                     c3.metric("Max wind", fmt_wind(d["wind_speed_10m_max"][i] or 0, unit))
                     c4.metric("Wind dir", deg_to_compass(d["wind_direction_10m_dominant"][i] or 0))
                     sr = datetime.fromisoformat(d["sunrise"][i]).strftime("%I:%M %p")
@@ -628,7 +694,7 @@ def render_charts():
     unit = st.session_state.unit
     h = weather["hourly"]
     times = [datetime.fromisoformat(t) for t in h["time"]]
-    now = datetime.utcnow()
+    now = local_now(weather.get("timezone"))
     start_idx = next((i for i, t in enumerate(times) if t >= now), 0)
     idxs48 = list(range(start_idx, min(start_idx + 48, len(times))))
     idxs24 = idxs48[:24]
@@ -640,7 +706,7 @@ def render_charts():
         st.markdown("**Temperature Trend (48h)** · actual vs feels-like")
         temps = [fmt_temp(h["temperature_2m"][i], unit) for i in idxs48]
         feels = [fmt_temp(h["apparent_temperature"][i], unit) for i in idxs48]
-        labels = [times[i].strftime("%-I %p") for i in idxs48]
+        labels = [fmt_hour_label(times[i]) for i in idxs48]
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=labels, y=temps, name="Temp", fill="tozeroy", line=dict(color=accent, width=2.5)))
         fig.add_trace(go.Scatter(x=labels, y=feels, name="Feels like", line=dict(color="#ff5d7a", width=1.6, dash="dash")))
@@ -651,7 +717,7 @@ def render_charts():
         st.markdown('<div class="glass-card">', unsafe_allow_html=True)
         st.markdown("**Precipitation Probability** · next 48h")
         pop = [h["precipitation_probability"][i] or 0 for i in idxs48]
-        labels = [times[i].strftime("%-I %p") for i in idxs48]
+        labels = [fmt_hour_label(times[i]) for i in idxs48]
         fig = go.Figure(go.Bar(x=labels, y=pop, marker_color=accent))
         st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
         st.markdown('</div>', unsafe_allow_html=True)
@@ -660,9 +726,8 @@ def render_charts():
     with col3:
         st.markdown('<div class="glass-card">', unsafe_allow_html=True)
         st.markdown("**Wind Speed** · next 24h")
-        wind = [fmt_wind(h["wind_speed_10m"][i], unit).split()[0] for i in idxs24]
-        wind = [float(w) for w in wind]
-        labels = [times[i].strftime("%-I %p") for i in idxs24]
+        wind = [float(fmt_wind(h["wind_speed_10m"][i], unit).split()[0]) for i in idxs24]
+        labels = [fmt_hour_label(times[i]) for i in idxs24]
         fig = go.Figure(go.Scatter(x=labels, y=wind, fill="tozeroy", line=dict(color="#33c08a", width=2.2)))
         st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
         st.markdown('</div>', unsafe_allow_html=True)
@@ -675,10 +740,21 @@ def render_charts():
             atimes = [datetime.fromisoformat(t) for t in ah["time"]]
             astart = next((i for i, t in enumerate(atimes) if t >= now), 0)
             aidxs = list(range(astart, min(astart + 24, len(atimes))))
-            labels = [atimes[i].strftime("%-I %p") for i in aidxs]
+            labels = [fmt_hour_label(atimes[i]) for i in aidxs]
             vals = [ah["us_aqi"][i] for i in aidxs]
             fig = go.Figure(go.Scatter(x=labels, y=vals, fill="tozeroy", line=dict(color="#ffb454", width=2.2)))
             st.plotly_chart(chart_layout(fig, accent), use_container_width=True, config={"displayModeBar": False})
+            ac = aqi.get("current", {})
+            pollutants = [
+                f"PM2.5: {ac['pm2_5']:.1f}" if ac.get("pm2_5") is not None else None,
+                f"PM10: {ac['pm10']:.1f}" if ac.get("pm10") is not None else None,
+                f"O₃: {ac['ozone']:.1f}" if ac.get("ozone") is not None else None,
+                f"NO₂: {ac['nitrogen_dioxide']:.1f}" if ac.get("nitrogen_dioxide") is not None else None,
+                f"CO: {ac['carbon_monoxide']:.1f}" if ac.get("carbon_monoxide") is not None else None,
+            ]
+            items_p = [p for p in pollutants if p]
+            if items_p:
+                st.caption("Pollutants (µg/m³) · " + " · ".join(items_p))
         else:
             st.caption("Air quality data unavailable for this location.")
         st.markdown('</div>', unsafe_allow_html=True)
@@ -786,6 +862,31 @@ def render_insights():
             )
 
 
+def render_favorites_compare():
+    favs = st.session_state.favorites
+    if len(favs) < 2:
+        return
+    unit = st.session_state.unit
+    st.markdown('<div class="section-heading"><span class="eyebrow">Quick compare</span> Favorites Comparison</div>', unsafe_allow_html=True)
+    cols = st.columns(min(len(favs), 4))
+    for i, fav in enumerate(favs[:4]):
+        with cols[i % len(cols)]:
+            try:
+                wdata = fetch_weather(fav["lat"], fav["lon"])
+                cur = wdata["current"]
+                wc = wcode(cur["weather_code"])
+                st.markdown(
+                    f"""<div class="glass-card">
+                        <div class="stat-label">{html.escape(fav['name'])}</div>
+                        <div class="stat-value">{wc['icon']} {fmt_temp(cur['temperature_2m'], unit)}°</div>
+                        <div class="stat-sub">{wc['label']} · {fmt_wind(cur['wind_speed_10m'], unit)}</div>
+                    </div>""",
+                    unsafe_allow_html=True,
+                )
+            except Exception:
+                st.caption(f"{fav['name']}: unavailable")
+
+
 # ============================================================================
 # MAIN
 # ============================================================================
@@ -822,6 +923,8 @@ def main():
 
     st.markdown('<div class="section-heading"><span class="eyebrow">Generated from current data</span> Smart Insights</div>', unsafe_allow_html=True)
     render_insights()
+
+    render_favorites_compare()
 
     st.markdown("---")
     st.caption("Weather data & geocoding via Open-Meteo. Advisories shown are derived locally from forecast thresholds and are not an official severe-weather alerts feed.")

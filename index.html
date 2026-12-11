@@ -10,8 +10,10 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js" defer></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
 </head>
 <body class="theme-light wx-clear-day">
 
@@ -34,11 +36,11 @@
     <span class="search-icon">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
     </span>
-    <input id="searchInput" class="search-input" type="text" placeholder="Search a city or place..." autocomplete="off" aria-label="Search city">
+    <input id="searchInput" class="search-input" type="text" placeholder="Search a city or place... (press /)" autocomplete="off" aria-label="Search city" aria-autocomplete="list" aria-controls="suggestions">
     <button id="searchClear" class="search-clear" title="Clear search" aria-label="Clear search">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M18 6 6 18M6 6l12 12"/></svg>
     </button>
-    <div id="suggestions" class="suggestions glass" style="display:none;"></div>
+    <div id="suggestions" class="suggestions glass" role="listbox" style="display:none;"></div>
   </div>
 
   <div class="topbar-actions">
@@ -111,7 +113,6 @@
   <div class="tabs">
     <button class="tab-btn active" data-days="7">7 days</button>
     <button class="tab-btn" data-days="14">14 days</button>
-    <button class="tab-btn" data-days="16">16 days</button>
   </div>
   <div class="glass daily-shell" id="dailyList"></div>
 
@@ -133,7 +134,15 @@
     <div class="chart-card glass">
       <h3>Air Quality Trend <span>US AQI, next 24h</span></h3>
       <div class="chart-canvas-wrap"><canvas id="aqiChart"></canvas></div>
+      <div class="pollutant-strip" id="pollutantStrip"></div>
     </div>
+  </div>
+
+  <!-- ============================= RADAR MAP ============================= -->
+  <div class="section-title"><span class="eyebrow">Live map</span> Precipitation Radar</div>
+  <div class="glass radar-card">
+    <div id="radarMap" class="radar-map"></div>
+    <div class="radar-meta" id="radarMeta">Loading precipitation radar…</div>
   </div>
 
   <!-- ============================= SMART INSIGHTS ============================= -->
@@ -142,13 +151,17 @@
 
   <!-- ============================= FAVORITES / RECENTS ============================= -->
   <div class="section-title"><span class="eyebrow">Quick access</span> Favorites</div>
-  <div class="glass" style="padding:18px;"><div class="chip-row" id="favChips"></div></div>
+  <div class="glass" style="padding:18px;">
+    <div class="chip-row" id="favChips"></div>
+    <div id="favCompare" class="fav-compare" style="display:none;"></div>
+  </div>
 
   <div class="section-title"><span class="eyebrow">History</span> Recently Searched</div>
   <div class="glass" style="padding:18px;"><div class="chip-row" id="recentChips"></div></div>
 
   <div class="toolbar">
     <button class="btn btn-primary" id="reportBtn">⬇ Download Report (PDF)</button>
+    <button class="btn" id="shareBtn">🔗 Share Location</button>
     <button class="btn" id="refreshBtn">↻ Refresh data</button>
     <button class="btn" id="installBtn" style="display:none;">⬇ Install app</button>
   </div>
