@@ -147,7 +147,11 @@ img{ display:block; max-width:100%; }
 }
 .glass-interactive:active{ transform:translateY(-1px) scale(0.99); }
 
-.wrap{ max-width:1320px; margin:0 auto; padding:0 var(--space-6) 96px; }
+#skyCanvas{
+  position:fixed; inset:0; width:100vw; height:100vh;
+  pointer-events:none; z-index:0; display:block;
+}
+.wrap{ position:relative; z-index:1; max-width:1320px; margin:0 auto; padding:0 var(--space-6) 96px; }
 @media (max-width:640px){ .wrap{ padding:0 var(--space-4) 64px; } }
 
 /* ==========================================================================

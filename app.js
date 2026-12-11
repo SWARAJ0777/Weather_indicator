@@ -303,7 +303,6 @@ const Sky = (() => {
   let particles = [];
   let lastLightning = 0;
   let rafId = null;
-  let inView = true;
   const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function isStaticScene() {
@@ -311,7 +310,7 @@ const Sky = (() => {
   }
 
   function shouldAnimate() {
-    return !isStaticScene() && !document.hidden && inView;
+    return !isStaticScene() && !document.hidden;
   }
 
   function startLoop() {
@@ -336,24 +335,17 @@ const Sky = (() => {
       if (document.hidden) stopLoop();
       else startLoop();
     });
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver((entries) => {
-        inView = entries[0].isIntersecting;
-        if (inView) startLoop();
-        else stopLoop();
-      }, { threshold: 0.05 }).observe(canvas.parentElement);
-    }
     drawFrame(0);
     startLoop();
   }
   function resize() {
-    const r = canvas.parentElement.getBoundingClientRect();
-    canvas.width = r.width * devicePixelRatio;
-    canvas.height = r.height * devicePixelRatio;
-    canvas.style.width = r.width + 'px';
-    canvas.style.height = r.height + 'px';
+    w = window.innerWidth;
+    h = window.innerHeight;
+    canvas.width = w * devicePixelRatio;
+    canvas.height = h * devicePixelRatio;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
-    w = r.width; h = r.height;
     buildParticles();
     drawFrame(0);
   }

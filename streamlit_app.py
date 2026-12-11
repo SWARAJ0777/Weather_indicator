@@ -310,6 +310,70 @@ def inject_css(mood_key):
     if dark:
         bg1, bg2, bg3 = "#16284a", "#0d1b33", "#000000"
 
+    cat, is_day = mood_key
+    if cat == "clear" and is_day:
+        bg_fx_css = """
+        .stApp::before {
+            content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+            background: radial-gradient(380px 380px at 88% 12%, rgba(255,214,120,0.34) 0%, rgba(255,214,120,0.08) 45%, transparent 72%);
+            animation: sunPulse 7s ease-in-out infinite alternate;
+        }
+        @keyframes sunPulse { 0% { opacity: 0.75; transform: scale(0.98); } 100% { opacity: 1; transform: scale(1.04); } }
+        """
+    elif cat == "clear" and not is_day:
+        bg_fx_css = """
+        .stApp::before {
+            content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+            background-image:
+                radial-gradient(1.5px 1.5px at 12% 18%, rgba(255,255,255,0.65) 50%, transparent 100%),
+                radial-gradient(1px 1px at 28% 42%, rgba(255,255,255,0.5) 50%, transparent 100%),
+                radial-gradient(2px 2px at 48% 15%, rgba(255,255,255,0.7) 50%, transparent 100%),
+                radial-gradient(1.5px 1.5px at 66% 35%, rgba(255,255,255,0.55) 50%, transparent 100%),
+                radial-gradient(1px 1px at 82% 22%, rgba(255,255,255,0.65) 50%, transparent 100%),
+                radial-gradient(1.5px 1.5px at 91% 54%, rgba(255,255,255,0.45) 50%, transparent 100%);
+            background-size: 420px 320px;
+            animation: starTwinkle 5s ease-in-out infinite alternate;
+        }
+        @keyframes starTwinkle { 0% { opacity: 0.45; } 100% { opacity: 0.9; } }
+        """
+    elif cat in ("rain", "storm"):
+        flash = ", stormFlash 6s infinite" if cat == "storm" else ""
+        bg_fx_css = f"""
+        .stApp::before {{
+            content: ""; position: fixed; inset: -120px 0 0 0; pointer-events: none; z-index: 0;
+            background-image: repeating-linear-gradient(102deg, transparent 0 28px, rgba(120,170,255,0.14) 28px 29.5px, transparent 29.5px 64px);
+            background-size: 160px 160px;
+            animation: rainFall 0.9s linear infinite{flash};
+        }}
+        @keyframes rainFall {{ 0% {{ transform: translate3d(0, 0, 0); }} 100% {{ transform: translate3d(-24px, 160px, 0); }} }}
+        @keyframes stormFlash {{ 0%, 92%, 100% {{ background-color: transparent; }} 94% {{ background-color: rgba(255,255,255,0.12); }} 96% {{ background-color: transparent; }} 97% {{ background-color: rgba(255,255,255,0.08); }} }}
+        """
+    elif cat == "snow":
+        bg_fx_css = """
+        .stApp::before {
+            content: ""; position: fixed; inset: -180px 0 0 0; pointer-events: none; z-index: 0;
+            background-image:
+                radial-gradient(3px 3px at 20% 25%, rgba(255,255,255,0.7) 50%, transparent 100%),
+                radial-gradient(2px 2px at 55% 60%, rgba(255,255,255,0.55) 50%, transparent 100%),
+                radial-gradient(3.5px 3.5px at 80% 35%, rgba(255,255,255,0.65) 50%, transparent 100%),
+                radial-gradient(2px 2px at 38% 85%, rgba(255,255,255,0.5) 50%, transparent 100%);
+            background-size: 220px 220px;
+            animation: snowFall 8s linear infinite;
+        }
+        @keyframes snowFall { 0% { transform: translate3d(0, 0, 0); } 100% { transform: translate3d(24px, 220px, 0); } }
+        """
+    else:  # cloudy / fog
+        bg_fx_css = """
+        .stApp::before {
+            content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+            background:
+                radial-gradient(320px 120px at 20% 22%, rgba(255,255,255,0.22) 0%, transparent 70%),
+                radial-gradient(420px 140px at 75% 38%, rgba(255,255,255,0.18) 0%, transparent 70%);
+            animation: cloudDrift 22s ease-in-out infinite alternate;
+        }
+        @keyframes cloudDrift { 0% { transform: translate3d(-2%, 0, 0); } 100% { transform: translate3d(3%, 0, 0); } }
+        """
+
     st.markdown(
         f"""
         <style>
@@ -327,6 +391,9 @@ def inject_css(mood_key):
             background-attachment: fixed;
             color: {text_primary};
         }}
+        section[data-testid="stMain"] {{ position: relative; z-index: 1; }}
+        {bg_fx_css}
+        @media (prefers-reduced-motion: reduce) {{ .stApp::before {{ animation: none !important; }} }}
         section[data-testid="stSidebar"] {{
             background: {glass_bg_strong};
             backdrop-filter: blur(20px);
